@@ -1,0 +1,10 @@
+{
+  "name": "lan-share-browser-smoke",
+  "private": true,
+  "scripts": {
+    "smoke": "node tests/browser-smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}

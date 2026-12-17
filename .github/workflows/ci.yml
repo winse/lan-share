@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run tests
+        run: cargo test --all-targets
+
+      - name: Check frontend syntax
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: node --check web/app.js
+
+      - name: Build release
+        run: cargo build --release
+
+  browser-smoke:
+    name: Browser smoke
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install browser test dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Start service
+        run: |
+          DATA_DIR="$RUNNER_TEMP/lan-share-data" PORT=3000 HTTPS_PORT=3443 ./target/release/lan-share > "$RUNNER_TEMP/lan-share.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/lan-share.pid"
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/lan-share.log"
+          exit 1
+
+      - name: Run browser smoke
+        run: npm run smoke
+
+  package:
+    name: Package ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          $staging = Join-Path $env:RUNNER_TEMP "lan-share-package"
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item -Recurse web $staging
+          Copy-Item README.md $staging
+          if ("${{ matrix.os }}" -eq "windows-latest") {
+            Copy-Item target/release/lan-share.exe $staging
+            Compress-Archive -Path "$staging\*" -DestinationPath "$env:RUNNER_TEMP\lan-share-windows.zip" -Force
+          } else {
+            Copy-Item target/release/lan-share $staging
+            tar -czf "$env:RUNNER_TEMP/lan-share-${{ matrix.os }}.tar.gz" -C $staging .
+          }
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: lan-share-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/lan-share-*.zip
+            ${{ runner.temp }}/lan-share-*.tar.gz

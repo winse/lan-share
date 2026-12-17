@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const baseUrl = process.env.BASE_URL || "http://127.0.0.1:3000";
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({
+  permissions: ["clipboard-read", "clipboard-write"],
+});
+const page = await context.newPage();
+
+try {
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+  await page.locator("#select-files").waitFor();
+  await page.locator("#file-input").setInputFiles({
+    name: "browser-smoke.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("browser smoke upload"),
+  });
+  await page.locator(".file-card[data-file-id]").waitFor();
+  assert.match(await page.locator("#file-grid").textContent(), /browser-smoke\.txt/);
+
+  await page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "browser smoke pasted text");
+    document.dispatchEvent(new ClipboardEvent("paste", {
+      bubbles: true,
+      clipboardData: dataTransfer,
+    }));
+  });
+  await page.waitForFunction(() => document.querySelectorAll(".file-card").length >= 2);
+  assert.match(await page.locator("#file-grid").textContent(), /粘贴文本-/);
+
+  await page.locator('[data-view="list"]').click();
+  assert.equal(await page.locator("#file-grid").getAttribute("data-view"), "list");
+  console.log("Browser smoke passed");
+} finally {
+  await browser.close();
+}

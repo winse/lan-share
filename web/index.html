@@ -23,7 +23,7 @@
             <small>LAN SHARE</small>
           </span>
         </a>
-        <div class="topbar-status">
+        <div class="topbar-status" id="connection-status">
           <span class="status-dot"></span>
           <span>局域网在线</span>
         </div>
@@ -106,14 +106,23 @@
                   <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
                 </button>
               </div>
+              <button class="button button-light" id="trash-button" type="button">回收站</button>
             </div>
           </div>
 
           <div class="upload-status" id="upload-status" hidden>
             <span class="loader"></span>
             <span id="upload-status-text">正在上传</span>
+            <button class="status-action" id="cancel-upload" type="button">取消</button>
+            <button class="status-action" id="retry-upload" type="button" hidden>重试</button>
           </div>
 
+          <div class="selection-toolbar" id="selection-toolbar" hidden>
+            <span id="selection-count">已选择 0 个文件</span>
+            <button class="status-action" id="delete-selected" type="button">移入回收站</button>
+          </div>
+
+          <div class="storage-summary" id="storage-summary">正在读取存储空间</div>
           <div class="file-grid" id="file-grid" data-view="grid"></div>
 
           <div class="empty-state" id="empty-state">
@@ -136,6 +145,20 @@
       </footer>
     </div>
 
+    <div class="auth-gate" id="auth-gate" hidden>
+      <form class="auth-card" id="auth-form">
+        <div class="auth-mark" aria-hidden="true">🔒</div>
+        <h2>需要访问令牌</h2>
+        <p>服务已开启访问保护，请输入启动时配置的令牌。</p>
+        <label class="auth-field">
+          <span>访问令牌</span>
+          <input id="auth-token" type="password" autocomplete="current-password" required />
+        </label>
+        <button class="button button-primary" type="submit">进入共享空间</button>
+        <p class="auth-error" id="auth-error" hidden></p>
+      </form>
+    </div>
+
     <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
     <div class="screenshot-modal" id="screenshot-modal" hidden>
@@ -153,6 +176,20 @@
       <div class="screenshot-toolbar" id="screenshot-toolbar" hidden>
         <button class="button button-dark" id="copy-screenshot" type="button">复制截图</button>
         <button class="button button-primary" id="upload-screenshot" type="button">上传截图</button>
+      </div>
+    </div>
+
+    <div class="trash-modal" id="trash-modal" hidden>
+      <div class="trash-card" role="dialog" aria-modal="true" aria-labelledby="trash-title">
+        <div class="trash-header">
+          <div>
+            <p class="eyebrow">RECYCLE BIN</p>
+            <h2 id="trash-title">回收站</h2>
+          </div>
+          <button class="screenshot-close trash-close" id="trash-close" type="button" aria-label="关闭回收站">×</button>
+        </div>
+        <p class="trash-caption">删除的文件会暂存在这里，定期自动清理。</p>
+        <div class="trash-list" id="trash-list"></div>
       </div>
     </div>
 
