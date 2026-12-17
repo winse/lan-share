@@ -135,7 +135,13 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Verify release assets
+        run: ls -lah release-assets
+
       - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" release-assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*
