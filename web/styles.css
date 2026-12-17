@@ -744,6 +744,16 @@ kbd {
   white-space: nowrap;
 }
 
+.file-name.is-viewable {
+  cursor: pointer;
+}
+
+.file-name.is-viewable:hover,
+.file-name.is-viewable:focus-visible {
+  color: var(--blue);
+  outline: none;
+}
+
 .file-meta {
   display: flex;
   align-items: center;
@@ -765,6 +775,7 @@ kbd {
 
 .file-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 12px;
 }
@@ -773,7 +784,8 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
+  flex: 1 1 62px;
+  min-width: 0;
   gap: 5px;
   height: 31px;
   color: #758197;
@@ -838,7 +850,7 @@ kbd {
 }
 
 .file-grid[data-view="list"] .file-actions {
-  width: 151px;
+  width: 220px;
   margin: 0;
 }
 
@@ -970,7 +982,8 @@ kbd {
 }
 
 .auth-gate,
-.trash-modal {
+.trash-modal,
+.file-viewer-modal {
   position: fixed;
   z-index: 60;
   inset: 0;
@@ -982,12 +995,14 @@ kbd {
 }
 
 .auth-gate[hidden],
-.trash-modal[hidden] {
+.trash-modal[hidden],
+.file-viewer-modal[hidden] {
   display: none;
 }
 
 .auth-card,
-.trash-card {
+.trash-card,
+.file-viewer-card {
   width: min(420px, 100%);
   padding: 28px;
   background: #fff;
@@ -1141,6 +1156,140 @@ kbd {
   color: #98a1b1;
   font-size: 12px;
   text-align: center;
+}
+
+.file-viewer-card {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 100%);
+  max-height: min(86vh, 820px);
+  padding: 24px;
+}
+
+.file-viewer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.file-viewer-header h2 {
+  margin: 0 0 5px;
+  color: #2a3449;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.file-viewer-meta {
+  margin: 0;
+  color: #98a1b1;
+  font-size: 11px;
+}
+
+.file-viewer-close {
+  position: static;
+  flex: 0 0 auto;
+  color: #78839a;
+  background: #f4f5f8;
+}
+
+.file-viewer-content {
+  min-height: 160px;
+  max-height: min(60vh, 560px);
+  margin-top: 18px;
+  padding: 20px;
+  overflow: auto;
+  color: #354158;
+  background: #f7f8fb;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.file-viewer-content.is-plain {
+  white-space: pre-wrap;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+}
+
+.file-viewer-content.is-markdown {
+  font-size: 13px;
+}
+
+.file-viewer-content.is-markdown h1,
+.file-viewer-content.is-markdown h2,
+.file-viewer-content.is-markdown h3,
+.file-viewer-content.is-markdown h4,
+.file-viewer-content.is-markdown h5,
+.file-viewer-content.is-markdown h6 {
+  margin: 0 0 10px;
+  color: #27334b;
+  line-height: 1.35;
+}
+
+.file-viewer-content.is-markdown h1 { font-size: 24px; }
+.file-viewer-content.is-markdown h2 { font-size: 20px; }
+.file-viewer-content.is-markdown h3 { font-size: 17px; }
+
+.file-viewer-content.is-markdown p,
+.file-viewer-content.is-markdown blockquote,
+.file-viewer-content.is-markdown ul,
+.file-viewer-content.is-markdown ol,
+.file-viewer-content.is-markdown pre {
+  margin: 0 0 14px;
+}
+
+.file-viewer-content.is-markdown ul,
+.file-viewer-content.is-markdown ol {
+  padding-left: 24px;
+}
+
+.file-viewer-content.is-markdown blockquote {
+  padding: 6px 13px;
+  color: #66738a;
+  border-left: 3px solid #aeb9f7;
+}
+
+.file-viewer-content.is-markdown code {
+  padding: 2px 5px;
+  color: #59427e;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.92em;
+  background: #ecebfa;
+  border-radius: 5px;
+}
+
+.file-viewer-content.is-markdown pre {
+  padding: 13px 15px;
+  overflow: auto;
+  color: #e9edff;
+  background: #20283a;
+  border-radius: 9px;
+}
+
+.file-viewer-content.is-markdown pre code {
+  padding: 0;
+  color: inherit;
+  font-size: 12px;
+  background: transparent;
+}
+
+.file-viewer-content.is-markdown a {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
+.file-viewer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.file-viewer-actions .button {
+  min-height: 36px;
+  font-size: 12px;
 }
 
 @keyframes toast-in {

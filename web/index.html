@@ -193,6 +193,25 @@
       </div>
     </div>
 
+    <div class="file-viewer-modal" id="file-viewer-modal" hidden>
+      <div class="file-viewer-card" role="dialog" aria-modal="true" aria-labelledby="file-viewer-title">
+        <div class="file-viewer-header">
+          <div>
+            <p class="eyebrow">FILE PREVIEW</p>
+            <h2 id="file-viewer-title">文件查看</h2>
+            <p class="file-viewer-meta" id="file-viewer-meta"></p>
+          </div>
+          <button class="screenshot-close file-viewer-close" id="file-viewer-close" type="button" aria-label="关闭文件查看">×</button>
+        </div>
+        <div class="file-viewer-content" id="file-viewer-content"></div>
+        <div class="file-viewer-actions">
+          <button class="button button-light" id="file-viewer-copy" type="button">复制内容</button>
+          <button class="button button-dark" id="file-viewer-open" type="button">使用系统打开</button>
+          <a class="button button-primary" id="file-viewer-download" href="#">下载文件</a>
+        </div>
+      </div>
+    </div>
+
     <script src="/app.js" defer></script>
   </body>
 </html>

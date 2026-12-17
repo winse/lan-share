@@ -20,12 +20,14 @@ use std::{
     io::Cursor,
     net::{IpAddr, Ipv4Addr},
     path::{Component, Path as FsPath, PathBuf},
+    process::Stdio,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     fs::{self, File},
     io::AsyncWriteExt,
+    process::Command,
     sync::{broadcast, Mutex, RwLock, Semaphore},
     time,
 };
@@ -294,6 +296,21 @@ impl ApiError {
         Self {
             status: StatusCode::INSUFFICIENT_STORAGE,
             message: "磁盘空间不足".to_string(),
+        }
+    }
+
+    fn open_failed() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: "无法调用服务器系统默认程序打开文件，请检查桌面环境".to_string(),
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    fn not_implemented() -> Self {
+        Self {
+            status: StatusCode::NOT_IMPLEMENTED,
+            message: "当前系统不支持使用默认程序打开文件".to_string(),
         }
     }
 }
@@ -820,6 +837,7 @@ pub fn build_router(state: AppState) -> Router {
             get(list_files).post(upload_files).delete(delete_files),
         )
         .route("/api/files/:id/thumbnail", get(serve_thumbnail))
+        .route("/api/files/:id/open", post(open_file))
         .route("/api/files/:id", get(serve_file).delete(delete_file))
         .route("/api/storage", get(storage_stats))
         .route("/api/trash", get(list_trash))
@@ -1105,6 +1123,74 @@ async fn serve_thumbnail(
     let mut response = Response::new(Body::from_stream(ReaderStream::new(file)));
     set_safe_file_headers(&mut response, "image/webp", "inline", "缩略图.webp", None);
     Ok(response)
+}
+
+async fn open_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_auth(&headers, &state.config.access_token)?;
+    let record = state
+        .storage
+        .record_by_id(&id)
+        .await
+        .ok_or_else(ApiError::not_found)?;
+    let path = state
+        .storage
+        .record_path(&record.stored_name)
+        .ok_or_else(ApiError::not_found)?;
+    let metadata = fs::metadata(&path).await.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            ApiError::not_found()
+        } else {
+            error.into()
+        }
+    })?;
+    if !metadata.is_file() {
+        return Err(ApiError::not_found());
+    }
+    open_with_system(&path)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+fn spawn_system_command(mut command: Command) -> Result<(), ApiError> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| {
+            warn!(?error, "调用系统默认程序失败");
+            ApiError::open_failed()
+        })
+}
+
+#[cfg(target_os = "windows")]
+fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
+    let mut command = Command::new("explorer.exe");
+    command.arg(path);
+    spawn_system_command(command)
+}
+
+#[cfg(target_os = "macos")]
+fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
+    let mut command = Command::new("open");
+    command.arg(path);
+    spawn_system_command(command)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
+    let mut command = Command::new("xdg-open");
+    command.arg(path);
+    spawn_system_command(command)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+fn open_with_system(_path: &FsPath) -> Result<(), ApiError> {
+    Err(ApiError::not_implemented())
 }
 
 fn stream_file(file: File, record: &FileRecord, inline: bool) -> Response {

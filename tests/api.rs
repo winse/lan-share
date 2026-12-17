@@ -264,3 +264,19 @@ async fn unsafe_files_are_downloaded_with_security_headers() {
     );
     assert!(response.headers().contains_key("content-security-policy"));
 }
+
+#[tokio::test]
+async fn opening_missing_file_returns_not_found() {
+    let (app, _directory) = test_app().await;
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/files/missing/open")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

@@ -21,6 +21,10 @@ const state = {
     start: null,
     dragging: false,
   },
+  viewer: {
+    file: null,
+    text: "",
+  },
 };
 
 const elements = {
@@ -53,6 +57,14 @@ const elements = {
   trashModal: document.querySelector("#trash-modal"),
   trashClose: document.querySelector("#trash-close"),
   trashList: document.querySelector("#trash-list"),
+  fileViewerModal: document.querySelector("#file-viewer-modal"),
+  fileViewerClose: document.querySelector("#file-viewer-close"),
+  fileViewerTitle: document.querySelector("#file-viewer-title"),
+  fileViewerMeta: document.querySelector("#file-viewer-meta"),
+  fileViewerContent: document.querySelector("#file-viewer-content"),
+  fileViewerCopy: document.querySelector("#file-viewer-copy"),
+  fileViewerOpen: document.querySelector("#file-viewer-open"),
+  fileViewerDownload: document.querySelector("#file-viewer-download"),
   screenshotModal: document.querySelector("#screenshot-modal"),
   screenVideo: document.querySelector("#screen-video"),
   screenCanvas: document.querySelector("#screen-canvas"),
@@ -73,6 +85,8 @@ const iconPaths = {
 
 const actionIcons = {
   copy: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.5"/></svg>',
+  open: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11 3h6v6M17 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 11v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  view: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2.8 10s2.5-4.5 7.2-4.5 7.2 4.5 7.2 4.5-2.5 4.5-7.2 4.5S2.8 10 2.8 10Z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2" stroke="currentColor" stroke-width="1.5"/></svg>',
   download: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 16.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   delete: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h12m-9 0V4h6v2m-7 0 .7 10h6.6L14 6M8 9v4m4-4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
@@ -126,8 +140,28 @@ function thumbnailUrl(file) {
   return "/api/files/" + encodeURIComponent(file.id) + "/thumbnail";
 }
 
+function isMarkdownFile(file) {
+  return ["text/markdown", "text/x-markdown"].includes(file.mime)
+    || /\.(md|markdown|mdown|mkdn|mkd)$/i.test(file.name);
+}
+
+function isTextFile(file) {
+  return isMarkdownFile(file)
+    || file.mime.startsWith("text/")
+    || [
+      "application/json",
+      "application/xml",
+      "application/javascript",
+      "application/x-javascript",
+      "application/toml",
+      "application/yaml",
+      "application/x-yaml",
+    ].includes(file.mime)
+    || /\.(txt|log|json|xml|csv|tsv|yaml|yml|toml|ini|conf|cfg|js|ts|css|html|htm|sh|bat|cmd|ps1|rs|py|java|c|cpp|h|hpp)$/i.test(file.name);
+}
+
 function fileKind(file) {
-  if (file.mime.startsWith("text/") || ["application/json", "application/xml", "application/javascript"].includes(file.mime)) {
+  if (isTextFile(file)) {
     return { name: "文本", icon: "file", tone: "text" };
   }
   if (file.mime.startsWith("image/")) {
@@ -146,9 +180,124 @@ function fileKind(file) {
   return { name: extension, icon: "file", tone: "file" };
 }
 
+function inlineMarkdown(value) {
+  const codeSpans = [];
+  let output = value.replace(/`([^`\n]+)`/g, (_, code) => {
+    const token = "@@LAN_SHARE_CODE_" + codeSpans.length + "@@";
+    codeSpans.push("<code>" + code + "</code>");
+    return token;
+  });
+  output = output.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noreferrer noopener">$1</a>',
+  );
+  output = output.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  output = output.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  output = output.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+  output = output.replace(/_([^_\n]+)_/g, "<em>$1</em>");
+  return output.replace(/@@LAN_SHARE_CODE_(\d+)@@/g, (_, index) => codeSpans[Number(index)]);
+}
+
+function renderMarkdown(text) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const html = [];
+  const paragraph = [];
+  let listType = null;
+  let inCode = false;
+  let codeLines = [];
+
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      html.push("<p>" + paragraph.map((line) => inlineMarkdown(escapeHtml(line))).join("<br>") + "</p>");
+      paragraph.length = 0;
+    }
+  };
+  const closeList = () => {
+    if (listType) {
+      html.push("</" + listType + ">");
+      listType = null;
+    }
+  };
+  const closeCode = () => {
+    if (inCode) {
+      html.push("<pre><code>" + escapeHtml(codeLines.join("\n")) + "</code></pre>");
+      codeLines = [];
+      inCode = false;
+    }
+  };
+
+  lines.forEach((line) => {
+    if (inCode) {
+      if (/^\s*```/.test(line)) {
+        closeCode();
+      } else {
+        codeLines.push(line);
+      }
+      return;
+    }
+    if (/^\s*```/.test(line)) {
+      flushParagraph();
+      closeList();
+      inCode = true;
+      return;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      return;
+    }
+    const heading = line.match(/^\s*(#{1,6})\s+(.+)$/);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      const level = heading[1].length;
+      html.push("<h" + level + ">" + inlineMarkdown(escapeHtml(heading[2])) + "</h" + level + ">");
+      return;
+    }
+    const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+    if (unordered) {
+      flushParagraph();
+      if (listType !== "ul") {
+        closeList();
+        html.push("<ul>");
+        listType = "ul";
+      }
+      html.push("<li>" + inlineMarkdown(escapeHtml(unordered[1])) + "</li>");
+      return;
+    }
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (ordered) {
+      flushParagraph();
+      if (listType !== "ol") {
+        closeList();
+        html.push("<ol>");
+        listType = "ol";
+      }
+      html.push("<li>" + inlineMarkdown(escapeHtml(ordered[1])) + "</li>");
+      return;
+    }
+    const quote = line.match(/^\s*>\s?(.*)$/);
+    if (quote) {
+      flushParagraph();
+      closeList();
+      html.push("<blockquote>" + inlineMarkdown(escapeHtml(quote[1])) + "</blockquote>");
+      return;
+    }
+    paragraph.push(line);
+  });
+
+  flushParagraph();
+  closeList();
+  closeCode();
+  return html.join("") || "<p>文件内容为空</p>";
+}
+
 function renderFileCard(file) {
   const kind = fileKind(file);
   const image = file.mime.startsWith("image/") && file.mime !== "image/svg+xml";
+  const textFile = isTextFile(file);
+  const primaryAction = textFile ? "view" : "open";
+  const primaryLabel = textFile ? "查看" : "打开";
   const selected = state.selectedIds.has(file.id);
   const thumb = image
     ? '<div class="file-thumb image-thumb"><img src="' + thumbnailUrl(file) + '" data-original-src="' + fileUrl(file) + '" alt="' + escapeHtml(file.name) + '" loading="lazy"><span class="file-type-icon" hidden><svg viewBox="0 0 20 20" fill="none">' + iconPaths.image + '</svg></span><span class="file-type-label">图片</span></div>'
@@ -156,10 +305,11 @@ function renderFileCard(file) {
   return '<article class="file-card" data-file-id="' + escapeHtml(file.id) + '">'
     + '<input class="file-select" type="checkbox" data-action="select" aria-label="选择 ' + escapeHtml(file.name) + '"' + (selected ? " checked" : "") + '>'
     + thumb
-    + '<div class="file-info"><h3 class="file-name" title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + '</h3>'
+    + '<div class="file-info"><h3 class="file-name is-viewable" data-action="' + primaryAction + '" role="button" tabindex="0" title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + '</h3>'
     + '<div class="file-meta"><span>' + formatBytes(file.size) + '</span><span class="file-meta-separator">·</span><span>' + formatDate(file.uploadedAt) + '</span></div></div>'
     + '<div class="file-actions">'
     + '<button class="file-action" type="button" data-action="copy" aria-label="复制 ' + escapeHtml(file.name) + '">' + actionIcons.copy + '<span>复制</span></button>'
+    + '<button class="file-action" type="button" data-action="' + primaryAction + '" aria-label="' + primaryLabel + ' ' + escapeHtml(file.name) + '">' + actionIcons[primaryAction] + '<span>' + primaryLabel + '</span></button>'
     + '<a class="file-action" href="' + fileUrl(file, true) + '" download="' + escapeHtml(file.name) + '" aria-label="下载 ' + escapeHtml(file.name) + '">' + actionIcons.download + '<span>下载</span></a>'
     + '<button class="file-action" type="button" data-action="delete" aria-label="删除 ' + escapeHtml(file.name) + '">' + actionIcons.delete + '<span>删除</span></button>'
     + "</div></article>";
@@ -506,7 +656,7 @@ async function copyFile(file) {
       throw new Error("文件读取失败");
     }
     const blob = await response.blob();
-    if (fileKind(file).tone === "text") {
+    if (isTextFile(file)) {
       const copied = await copyText(await blob.text());
       if (!copied) {
         throw new Error("当前浏览器不支持复制文本");
@@ -527,6 +677,70 @@ async function copyFile(file) {
     showToast("已复制文件链接");
   } catch (error) {
     showToast(error.message || "复制失败，请检查浏览器权限", "error");
+  }
+}
+
+async function openFile(file) {
+  try {
+    const response = await apiFetch("/api/files/" + encodeURIComponent(file.id) + "/open", { method: "POST" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "打开文件失败");
+    }
+    showToast("已请求服务器默认程序打开文件");
+  } catch (error) {
+    showToast(error.message || "打开文件失败", "error");
+  }
+}
+
+function closeFileViewer() {
+  state.viewer.file = null;
+  state.viewer.text = "";
+  elements.fileViewerModal.hidden = true;
+  elements.fileViewerContent.replaceChildren();
+}
+
+async function viewFile(file) {
+  if (!isTextFile(file)) {
+    await openFile(file);
+    return;
+  }
+  try {
+    const response = await apiFetch(fileUrl(file));
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || "读取文件内容失败");
+    }
+    const text = await response.text();
+    state.viewer.file = file;
+    state.viewer.text = text;
+    elements.fileViewerTitle.textContent = file.name;
+    elements.fileViewerMeta.textContent = formatBytes(file.size) + " · " + (isMarkdownFile(file) ? "Markdown" : "纯文本");
+    elements.fileViewerContent.className = "file-viewer-content " + (isMarkdownFile(file) ? "is-markdown" : "is-plain");
+    if (isMarkdownFile(file)) {
+      elements.fileViewerContent.innerHTML = renderMarkdown(text);
+    } else {
+      elements.fileViewerContent.textContent = text;
+    }
+    elements.fileViewerDownload.href = fileUrl(file, true);
+    elements.fileViewerDownload.download = file.name;
+    elements.fileViewerModal.hidden = false;
+  } catch (error) {
+    showToast(error.message || "读取文件内容失败", "error");
+  }
+}
+
+async function copyViewedFile() {
+  if (!state.viewer.file) {
+    return;
+  }
+  try {
+    if (!await copyText(state.viewer.text)) {
+      throw new Error("当前浏览器不支持复制文本");
+    }
+    showToast("文件内容已复制到剪贴板");
+  } catch (error) {
+    showToast(error.message || "复制内容失败", "error");
   }
 }
 
@@ -804,6 +1018,18 @@ elements.trashButton.addEventListener("click", async () => {
 elements.trashClose.addEventListener("click", () => {
   elements.trashModal.hidden = true;
 });
+elements.fileViewerClose.addEventListener("click", closeFileViewer);
+elements.fileViewerCopy.addEventListener("click", copyViewedFile);
+elements.fileViewerOpen.addEventListener("click", () => {
+  if (state.viewer.file) {
+    void openFile(state.viewer.file);
+  }
+});
+elements.fileViewerModal.addEventListener("click", (event) => {
+  if (event.target === elements.fileViewerModal) {
+    closeFileViewer();
+  }
+});
 
 elements.dropZone.addEventListener("dragenter", (event) => {
   if (event.dataTransfer?.types.includes("Files")) {
@@ -884,8 +1110,32 @@ elements.fileGrid.addEventListener("click", (event) => {
   }
   if (action.dataset.action === "copy") {
     void copyFile(file);
+  } else if (action.dataset.action === "view") {
+    void viewFile(file);
+  } else if (action.dataset.action === "open") {
+    void openFile(file);
   } else if (action.dataset.action === "delete") {
     void deleteFiles([file.id]);
+  }
+});
+elements.fileGrid.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+  const action = event.target.closest("[data-action]");
+  if (!action || action.tagName !== "H3") {
+    return;
+  }
+  event.preventDefault();
+  const card = action.closest("[data-file-id]");
+  const file = state.files.find((item) => item.id === card?.dataset.fileId);
+  if (!file) {
+    return;
+  }
+  if (action.dataset.action === "view") {
+    void viewFile(file);
+  } else {
+    void openFile(file);
   }
 });
 elements.fileGrid.addEventListener("change", (event) => {
@@ -953,6 +1203,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (!elements.screenshotModal.hidden) {
     closeScreenshot();
+  } else if (!elements.fileViewerModal.hidden) {
+    closeFileViewer();
   } else if (!elements.trashModal.hidden) {
     elements.trashModal.hidden = true;
   }

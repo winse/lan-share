@@ -19,6 +19,24 @@ try {
   await page.locator(".file-card[data-file-id]").waitFor();
   assert.match(await page.locator("#file-grid").textContent(), /browser-smoke\.txt/);
 
+  await page.locator('.file-card[data-file-id]').filter({ hasText: "browser-smoke.txt" }).locator('button[data-action="view"]').click();
+  await page.locator("#file-viewer-modal").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#file-viewer-content").textContent(), "browser smoke upload");
+  await page.locator("#file-viewer-close").click();
+
+  await page.locator("#file-input").setInputFiles({
+    name: "browser-smoke.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Markdown 标题\n\n第一行\n第二行\n\n- 列表项目"),
+  });
+  await page.locator('.file-card[data-file-id]').filter({ hasText: "browser-smoke.md" }).waitFor();
+  await page.locator('.file-card[data-file-id]').filter({ hasText: "browser-smoke.md" }).locator('button[data-action="view"]').click();
+  await page.locator("#file-viewer-modal").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#file-viewer-content h1").textContent(), "Markdown 标题");
+  assert.equal(await page.locator("#file-viewer-content li").textContent(), "列表项目");
+  assert.match(await page.locator("#file-viewer-content").innerHTML(), /第一行<br>第二行/);
+  await page.locator("#file-viewer-close").click();
+
   await page.evaluate(() => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData("text/plain", "browser smoke pasted text");
@@ -27,7 +45,7 @@ try {
       clipboardData: dataTransfer,
     }));
   });
-  await page.waitForFunction(() => document.querySelectorAll(".file-card").length >= 2);
+  await page.waitForFunction(() => document.querySelectorAll(".file-card").length >= 3);
   assert.match(await page.locator("#file-grid").textContent(), /粘贴文本-/);
 
   await page.locator('[data-view="list"]').click();
