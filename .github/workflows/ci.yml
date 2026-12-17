@@ -81,12 +81,18 @@ jobs:
         run: npm run smoke
 
   package:
-    name: Package ${{ matrix.os }}
+    name: Package ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -100,22 +106,25 @@ jobs:
       - name: Assemble package
         shell: pwsh
         run: |
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $version = $metadata.packages[0].version
+          $packageName = "lan-share-v$version-${{ matrix.platform }}"
           $staging = Join-Path $env:RUNNER_TEMP "lan-share-package"
           New-Item -ItemType Directory -Force -Path $staging | Out-Null
           Copy-Item -Recurse web $staging
           Copy-Item README.md $staging
-          if ("${{ matrix.os }}" -eq "windows-latest") {
+          if ("${{ matrix.platform }}" -eq "windows") {
             Copy-Item target/release/lan-share.exe $staging
-            Compress-Archive -Path "$staging\*" -DestinationPath "$env:RUNNER_TEMP\lan-share-windows.zip" -Force
+            Compress-Archive -Path "$staging\*" -DestinationPath "$env:RUNNER_TEMP\$packageName.zip" -Force
           } else {
             Copy-Item target/release/lan-share $staging
-            tar -czf "$env:RUNNER_TEMP/lan-share-${{ matrix.os }}.tar.gz" -C $staging .
+            tar -czf "$env:RUNNER_TEMP/$packageName.tar.gz" -C $staging .
           }
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: lan-share-${{ matrix.os }}
+          name: lan-share-${{ matrix.platform }}
           path: |
             ${{ runner.temp }}/lan-share-*.zip
             ${{ runner.temp }}/lan-share-*.tar.gz
@@ -137,6 +146,28 @@ jobs:
 
       - name: Verify release assets
         run: ls -lah release-assets
+
+      - name: Remove existing release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.replace("refs/tags/", "");
+            try {
+              const { data: release } = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag,
+              });
+              await github.rest.repos.deleteRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+              });
+            } catch (error) {
+              if (error.status !== 404) {
+                throw error;
+              }
+            }
 
       - name: Create release
         uses: softprops/action-gh-release@v2

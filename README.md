@@ -106,7 +106,7 @@ cargo build --release
 node --check web/app.js
 ```
 
-GitHub Actions 会自动执行格式检查、Rust 测试、前端语法检查、浏览器冒烟测试和 Release 构建。推送形如 `v0.1.0` 的标签后，还会自动创建 GitHub Release 并附带各平台压缩包。
+GitHub Actions 会自动执行格式检查、Rust 测试、前端语法检查、浏览器冒烟测试和 Release 构建。推送形如 `v0.1.0` 的标签后，还会自动创建 GitHub Release 并附带带版本号的平台压缩包，例如 `lan-share-v0.1.0-windows.zip`。
 
 ## 目录
 
