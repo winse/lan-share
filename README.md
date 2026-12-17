@@ -2,6 +2,8 @@
 
 一个用 Rust 编写的简易局域网文件共享服务。启动后，同一网络中的设备打开网页即可互传文件、图片和文本。
 
+当前版本为 `0.1.0`。
+
 ## 功能
 
 - 粘贴图片、文件或文本
@@ -21,9 +23,9 @@
 
 先安装 Rust，然后在项目目录运行：
 
-`powershell
+```powershell
 cargo run --release
-`
+```
 
 启动后会显示两个地址：
 
@@ -46,10 +48,10 @@ cargo run --release
 
 默认适合可信的家庭或办公局域网。需要更严格的保护时，启动前设置 `ACCESS_TOKEN`。
 
-`powershell
+```powershell
 $env:ACCESS_TOKEN = "请替换成一段随机令牌"
 cargo run --release
-`
+```
 
 开启令牌后，网页会先显示登录框。令牌通过 HttpOnly Cookie 保存，接口也支持 `Authorization: Bearer 令牌`。
 
@@ -87,28 +89,28 @@ cargo run --release
 
 PowerShell 示例：
 
-`powershell
+```powershell
 $env:PORT = "8080"
 $env:HTTPS_PORT = "8443"
 $env:DATA_DIR = "D:\lan-share-data"
 $env:ACCESS_TOKEN = "请替换成一段随机令牌"
 cargo run --release
-`
+```
 
 ## 开发和测试
 
-`powershell
+```powershell
 cargo fmt -- --check
 cargo test
 cargo build --release
 node --check web/app.js
-`
+```
 
-GitHub Actions 会自动执行格式检查、Rust 测试、前端语法检查和 Release 构建。
+GitHub Actions 会自动执行格式检查、Rust 测试、前端语法检查、浏览器冒烟测试和 Release 构建。推送形如 `v0.1.0` 的标签后，还会自动创建 GitHub Release 并附带各平台压缩包。
 
 ## 目录
 
-`text
+```text
 lan-share/
 ├── src/main.rs             服务启动和 HTTP、HTTPS 监听
 ├── src/lib.rs              存储、接口、认证、限制和缩略图
@@ -118,4 +120,4 @@ lan-share/
 ├── web/app.js              上传、复制、回收站和截图逻辑
 ├── .github/workflows/ci.yml
 └── data/                   默认文件保存目录
-`
+```
