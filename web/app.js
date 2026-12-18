@@ -57,6 +57,9 @@ const elements = {
   trashModal: document.querySelector("#trash-modal"),
   trashClose: document.querySelector("#trash-close"),
   trashList: document.querySelector("#trash-list"),
+  pasteContextMenu: document.querySelector("#paste-context-menu"),
+  pasteContextAction: document.querySelector("#paste-context-action"),
+  nativePasteTarget: document.querySelector("#native-paste-target"),
   fileViewerModal: document.querySelector("#file-viewer-modal"),
   fileViewerClose: document.querySelector("#file-viewer-close"),
   fileViewerTitle: document.querySelector("#file-viewer-title"),
@@ -410,6 +413,105 @@ function textToFile(text) {
     type: "text/plain;charset=utf-8",
     lastModified: Date.now(),
   });
+}
+
+function isEditingElement(element) {
+  return element instanceof HTMLInputElement
+    || element instanceof HTMLTextAreaElement
+    || element?.isContentEditable;
+}
+
+function canReadClipboardDirectly() {
+  return window.isSecureContext && Boolean(navigator.clipboard?.read || navigator.clipboard?.readText);
+}
+
+function clipboardFiles(clipboardData) {
+  const itemFiles = [...(clipboardData.items || [])]
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter(Boolean);
+  return itemFiles.length > 0 ? itemFiles : [...(clipboardData.files || [])];
+}
+
+function enqueueClipboardData(clipboardData) {
+  const files = clipboardFiles(clipboardData);
+  if (files.length > 0) {
+    enqueueUpload(files);
+    return true;
+  }
+  const text = clipboardData.getData("text/plain");
+  if (text && text.trim()) {
+    enqueueUpload([textToFile(text)]);
+    return true;
+  }
+  return false;
+}
+
+function focusNativePasteTarget() {
+  elements.nativePasteTarget.textContent = "";
+  elements.nativePasteTarget.focus({ preventScroll: true });
+}
+
+async function readClipboardContent() {
+  if (navigator.clipboard?.read) {
+    const clipboardItems = await navigator.clipboard.read();
+    const files = [];
+    let text = "";
+    for (const clipboardItem of clipboardItems) {
+      for (const type of clipboardItem.types) {
+        if (type === "text/plain") {
+          text = await (await clipboardItem.getType(type)).text();
+          continue;
+        }
+        if (type === "text/html") {
+          continue;
+        }
+        const blob = await clipboardItem.getType(type);
+        if (blob.size > 0) {
+          files.push(new File([blob], "", { type, lastModified: Date.now() }));
+        }
+      }
+    }
+    if (files.length > 0) {
+      return { files, text: "" };
+    }
+    return { files: [], text };
+  }
+  if (navigator.clipboard?.readText) {
+    return { files: [], text: await navigator.clipboard.readText() };
+  }
+  throw new Error("当前浏览器不支持读取剪贴板，请使用 Ctrl / ⌘ + V");
+}
+
+async function pasteFromClipboard() {
+  try {
+    const { files, text } = await readClipboardContent();
+    if (files.length > 0) {
+      enqueueUpload(files);
+      return;
+    }
+    if (text && text.trim()) {
+      enqueueUpload([textToFile(text)]);
+      return;
+    }
+    showToast("剪贴板没有可上传的内容", "error");
+  } catch (error) {
+    showToast(error.message || "读取剪贴板失败，请检查浏览器权限", "error");
+  }
+}
+
+function closePasteContextMenu() {
+  elements.pasteContextMenu.hidden = true;
+}
+
+function openPasteContextMenu(clientX, clientY) {
+  elements.pasteContextMenu.hidden = false;
+  const menuRect = elements.pasteContextMenu.getBoundingClientRect();
+  const left = Math.min(clientX, window.innerWidth - menuRect.width - 10);
+  const top = Math.min(clientY, window.innerHeight - menuRect.height - 10);
+  elements.pasteContextMenu.style.left = Math.max(10, left) + "px";
+  elements.pasteContextMenu.style.top = Math.max(10, top) + "px";
+  elements.pasteContextAction.focus();
 }
 
 function enqueueUpload(inputFiles) {
@@ -1054,24 +1156,48 @@ elements.dropZone.addEventListener("drop", (event) => {
   enqueueUpload(event.dataTransfer?.files || []);
 });
 
+elements.dropZone.addEventListener("contextmenu", (event) => {
+  if (event.target instanceof Element && event.target.closest("button, input, a")) {
+    return;
+  }
+  if (!canReadClipboardDirectly()) {
+    closePasteContextMenu();
+    focusNativePasteTarget();
+    return;
+  }
+  event.preventDefault();
+  openPasteContextMenu(event.clientX, event.clientY);
+});
+elements.pasteContextAction.addEventListener("click", () => {
+  closePasteContextMenu();
+  void pasteFromClipboard();
+});
+document.addEventListener("click", (event) => {
+  if (!elements.pasteContextMenu.hidden && !elements.pasteContextMenu.contains(event.target)) {
+    closePasteContextMenu();
+  }
+});
+
 document.addEventListener("paste", (event) => {
   if (!event.clipboardData) {
     return;
   }
-  const pastedFiles = [...event.clipboardData.items]
-    .filter((item) => item.kind === "file")
-    .map((item) => item.getAsFile())
-    .filter(Boolean);
-  const files = pastedFiles.length > 0 ? pastedFiles : [...(event.clipboardData.files || [])];
-  if (files.length > 0) {
+  if (event.target === elements.nativePasteTarget) {
     event.preventDefault();
-    enqueueUpload(files);
+    if (!enqueueClipboardData(event.clipboardData)) {
+      showToast("剪贴板没有可上传的内容", "error");
+    }
+    elements.nativePasteTarget.textContent = "";
+    elements.nativePasteTarget.blur();
+    return;
+  }
+  if (clipboardFiles(event.clipboardData).length > 0) {
+    event.preventDefault();
+    enqueueClipboardData(event.clipboardData);
     return;
   }
   const text = event.clipboardData.getData("text/plain");
-  const activeElement = document.activeElement;
-  const isEditing = activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement || activeElement?.isContentEditable;
-  if (text && text.trim() && !isEditing) {
+  if (text && text.trim() && !isEditingElement(document.activeElement)) {
     event.preventDefault();
     enqueueUpload([textToFile(text)]);
   }
@@ -1203,6 +1329,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (!elements.screenshotModal.hidden) {
     closeScreenshot();
+  } else if (!elements.pasteContextMenu.hidden) {
+    closePasteContextMenu();
   } else if (!elements.fileViewerModal.hidden) {
     closeFileViewer();
   } else if (!elements.trashModal.hidden) {

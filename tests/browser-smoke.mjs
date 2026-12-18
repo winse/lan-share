@@ -37,6 +37,13 @@ try {
   assert.match(await page.locator("#file-viewer-content").innerHTML(), /第一行<br>第二行/);
   await page.locator("#file-viewer-close").click();
 
+  await page.evaluate(() => navigator.clipboard.writeText("browser smoke right-click paste"));
+  await page.locator("#drop-zone").click({ button: "right", position: { x: 120, y: 120 } });
+  await page.locator("#paste-context-menu").waitFor({ state: "visible" });
+  await page.locator("#paste-context-action").click();
+  await page.waitForFunction(() => document.querySelectorAll(".file-card").length >= 3);
+  assert.match(await page.locator("#file-grid").textContent(), /粘贴文本-/);
+
   await page.evaluate(() => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData("text/plain", "browser smoke pasted text");

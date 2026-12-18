@@ -70,7 +70,7 @@
                 框选截图
               </button>
             </div>
-            <p class="upload-hint">也可以直接按 <kbd>Ctrl / ⌘</kbd> + <kbd>V</kbd> 粘贴</p>
+            <p class="upload-hint">也可以按 <kbd>Ctrl / ⌘</kbd> + <kbd>V</kbd>，或在这里右键选择“粘贴”</p>
             <input id="file-input" type="file" multiple hidden />
           </div>
           <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
@@ -160,6 +160,15 @@
     </div>
 
     <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="paste-context-menu" id="paste-context-menu" hidden role="menu">
+      <button id="paste-context-action" type="button" role="menuitem">
+        <span aria-hidden="true">📋</span>
+        粘贴
+      </button>
+      <p>粘贴图片、文件或文本</p>
+    </div>
+    <div class="native-paste-target" id="native-paste-target" contenteditable="true" role="textbox" aria-label="粘贴内容"></div>
 
     <div class="screenshot-modal" id="screenshot-modal" hidden>
       <video id="screen-video" autoplay muted playsinline hidden></video>
