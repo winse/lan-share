@@ -20,14 +20,12 @@ use std::{
     io::Cursor,
     net::{IpAddr, Ipv4Addr},
     path::{Component, Path as FsPath, PathBuf},
-    process::Stdio,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     fs::{self, File},
     io::AsyncWriteExt,
-    process::Command,
     sync::{broadcast, Mutex, RwLock, Semaphore},
     time,
 };
@@ -296,21 +294,6 @@ impl ApiError {
         Self {
             status: StatusCode::INSUFFICIENT_STORAGE,
             message: "磁盘空间不足".to_string(),
-        }
-    }
-
-    fn open_failed() -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            message: "无法调用服务器系统默认程序打开文件，请检查桌面环境".to_string(),
-        }
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
-    fn not_implemented() -> Self {
-        Self {
-            status: StatusCode::NOT_IMPLEMENTED,
-            message: "当前系统不支持使用默认程序打开文件".to_string(),
         }
     }
 }
@@ -1150,47 +1133,12 @@ async fn open_file(
     if !metadata.is_file() {
         return Err(ApiError::not_found());
     }
-    open_with_system(&path)?;
-    Ok(Json(serde_json::json!({ "ok": true })))
-}
-
-fn spawn_system_command(mut command: Command) -> Result<(), ApiError> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| {
-            warn!(?error, "调用系统默认程序失败");
-            ApiError::open_failed()
-        })
-}
-
-#[cfg(target_os = "windows")]
-fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
-    let mut command = Command::new("explorer.exe");
-    command.arg(path);
-    spawn_system_command(command)
-}
-
-#[cfg(target_os = "macos")]
-fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
-    let mut command = Command::new("open");
-    command.arg(path);
-    spawn_system_command(command)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn open_with_system(path: &FsPath) -> Result<(), ApiError> {
-    let mut command = Command::new("xdg-open");
-    command.arg(path);
-    spawn_system_command(command)
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
-fn open_with_system(_path: &FsPath) -> Result<(), ApiError> {
-    Err(ApiError::not_implemented())
+    // The browser client is responsible for opening the URL. This endpoint is
+    // retained as a compatibility check for existing clients and never starts
+    // a process on the server host.
+    Ok(Json(serde_json::json!({
+        "url": format!("/api/files/{}", id),
+    })))
 }
 
 fn stream_file(file: File, record: &FileRecord, inline: bool) -> Response {

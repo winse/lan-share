@@ -97,6 +97,21 @@ async fn uploads_lists_deletes_and_restores_files() {
         .clone()
         .oneshot(
             Request::builder()
+                .method("POST")
+                .uri(format!("/api/files/{id}/open"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let open_response = response_json(response).await;
+    assert_eq!(open_response["url"], format!("/api/files/{id}"));
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/files/{id}"))
                 .body(Body::empty())

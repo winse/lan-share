@@ -782,17 +782,23 @@ async function copyFile(file) {
   }
 }
 
-async function openFile(file) {
-  try {
-    const response = await apiFetch("/api/files/" + encodeURIComponent(file.id) + "/open", { method: "POST" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(payload.error || "打开文件失败");
-    }
-    showToast("已请求服务器默认程序打开文件");
-  } catch (error) {
-    showToast(error.message || "打开文件失败", "error");
+function openFile(file) {
+  const url = fileUrl(file);
+  // Delegate the action to the browser client by opening the shared URL.
+  const openedWindow = window.open(url, "_blank");
+  if (openedWindow) {
+    openedWindow.opener = null;
+    showToast("已在浏览器客户端打开资源");
+    return;
   }
+
+  // Respect popup blockers with a normal user-initiated link fallback.
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.click();
+  showToast("已在浏览器客户端打开资源");
 }
 
 function closeFileViewer() {
